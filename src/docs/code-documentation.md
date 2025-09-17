@@ -1,0 +1,494 @@
+# Event Tracker Code Documentation (Verbose Edition)
+
+## Project Overview
+
+This React TypeScript application, built using Vite as the build tool, serves as an event attendance counter tool. The primary functionality revolves around tracking live attendee counts for events, saving historical records with optional event names, and managing those records through editing and deletion. The app is designed for simplicity and usability, targeting users who need to quickly log attendance at events like workshops, meetings, or gatherings.
+
+### Core Features
+- **Live Counter**: Increment and decrement a counter with bounds checking (0 to 999,999,999) to prevent overflow or negative values.
+- **Event Naming**: Optional text input for naming the event before saving.
+- **Record Saving**: Persist counts as records with UUIDs, ISO timestamps, and names; automatically clears the live counter after save.
+- **Record Management**: View saved records in a responsive grid, edit details via a modal (with validation), and delete with confirmation.
+- **Persistence**: All state (counter, records, event name) is stored in the browser's localStorage for session-to-session retention.
+- **UI/UX**: Responsive design using Tailwind CSS and DaisyUI components, supporting light/dark themes. Includes icons from Lucide React for intuitive interactions.
+- **Interactivity**: Context menu on logo for copying SVG (desktop right-click or mobile long-press).
+
+### Technical Stack
+- **Frontend Framework**: React 18+ with TypeScript for type safety.
+- **Build Tool**: Vite for fast hot module replacement (HMR) and development server.
+- **State Management**: React hooks (`useState`, `useEffect`, `useRef`) combined with a custom `useLocalStorage` hook.
+- **Styling**: Tailwind CSS utilities for layout and DaisyUI for pre-built components (buttons, cards, modals).
+- **Utilities**:
+  - `uuid` (v4) for unique record IDs.
+  - `date-fns` for human-readable timestamp formatting.
+  - Lucide React for scalable icons.
+- **Persistence**: Browser localStorage with JSON serialization.
+- **Themes**: DaisyUI's light (default) and dark modes, respecting system preferences.
+- **Development Tools**: ESLint for linting, TypeScript for types, PNPM for package management.
+
+### App Flow
+1. User loads the app → `main.tsx` renders `App` in strict mode.
+2. `App` initializes state from localStorage.
+3. User interacts with counter → State updates trigger re-renders and persistence.
+4. Save → New record added, UI updates grid.
+5. Edit/Delete → Modal or confirmation handles changes, state updates propagate.
+
+The app is single-page, no routing needed. It handles edge cases like empty records, invalid inputs, and max lengths. No backend; fully client-side.
+
+### Potential Use Cases
+- Event organizers tracking attendance spikes.
+- Quick polls or headcounts in meetings.
+- Personal logging for recurring events.
+
+## File Structure and Organization
+
+The source code is organized under `src/` following React conventions:
+- **Entry Point**: `main.tsx` – Bootstraps the app.
+- **Main Component**: `App.tsx` – Houses all business logic and UI.
+- **Components**: `components/` – Reusable UI parts (Header, Footer).
+- **Hooks**: `hooks/` – Custom logic (localStorage).
+- **Types**: `types/` – Shared interfaces.
+- **Styles**: `index.css` (global), `App.css` (unused).
+- **Assets**: `assets/` – Images/SVGs (e.g., logo).
+- **Docs**: `docs/` – This documentation and others (architecture.md, PRD.md, wireframe.md).
+
+Non-code files:
+- `public/` – Static assets like Vite logo.
+- Configs: `package.json` (deps/scripts), `vite.config.ts` (build), `tsconfig*.json` (TS setup), `.gitignore`, `eslint.config.js`.
+
+This structure promotes modularity: Logic in App, UI in components, utilities in hooks/types.
+
+## Detailed File-by-File Documentation
+
+### src/main.tsx (Entry Point – 10 lines)
+This file is the application's bootstrapper. It uses React's modern `createRoot` API to hydrate the DOM and render the root component. StrictMode is enabled for development, which helps detect issues like unexpected side effects or deprecated APIs.
+
+#### Key Code Breakdown
+```tsx
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'  // Global styles
+import App from './App.tsx'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+```
+- **Imports**: 
+  - `StrictMode`: Wraps the app to enable double-rendering in dev (catches impure functions).
+  - `createRoot`: Creates a root for fiber architecture (replaces legacy `ReactDOM.render`).
+  - `./index.css`: Applies Tailwind/DaisyUI globally.
+  - `App`: The main component.
+- **Rendering**: Targets `#root` div in `index.html`. The `!` non-null assertion ensures TypeScript knows the element exists.
+- **Design Decision**: Minimal entry point keeps concerns separated. StrictMode aids debugging without production impact.
+
+#### Interactions and Edge Cases
+- **Mounting**: App attaches to DOM on load. If `#root` is missing, it throws a runtime error.
+- **HMR**: Vite's hot reloading updates without full refresh.
+- **Edge Cases**: No hydration mismatches since it's a SPA; works in modern browsers supporting ES modules.
+
+This file has no state or logic – purely orchestration.
+
+### src/App.tsx (Core Logic and UI – 273 lines)
+The heart of the application. This functional component manages all state, handles user interactions, and renders the primary UI. It uses multiple hooks for state and refs for controlled inputs in the modal. The code is structured with constants, handlers, effects, and JSX sections for readability.
+
+#### Key Imports
+```tsx
+import { Minus, Plus, Save, RotateCcw, Edit3, Trash2 } from 'lucide-react'  // Icons
+import { useState, useEffect, useRef } from 'react';  // Core hooks
+import { useLocalStorage } from './hooks/useLocalStorage';  // Custom persistence
+import type { EventRecord, Event } from './types/types';  // Types (Event unused)
+import { v4 as uuidv4 } from 'uuid';  // Unique IDs
+import { format } from 'date-fns';  // Date formatting
+import Header from './components/Header';
+import Footer from './components/Footer';
+```
+
+#### State and Refs
+- `liveCount`: Number from localStorage (default 0) – Current attendees.
+- `eventRecords`: Array<EventRecord> from localStorage (default []) – Saved history.
+- `isEditModalOpen`: Boolean – Controls modal visibility.
+- `editingRecord`: EventRecord | null – Currently editing item.
+- `eventTitle`: String from localStorage (default '') – Optional name.
+- `nameInputRef` / `countInputRef`: Refs for modal inputs (uncontrolled for simplicity).
+
+Constants:
+- `MAX_COUNT = 999999999`: Upper bound to avoid JS number limits.
+- Derived: `countIncrement` (can +1?), `countDecrement` (can -1?), `countSave` (can save? – count >0 or no records).
+
+#### Core Functions
+1. **Counter Handlers**:
+   ```tsx
+   const increment = () => {
+     if (countIncrement) {
+       setLiveCount(prev => Math.min(prev + 1, MAX_COUNT));
+     }
+   };
+   const decrement = () => {
+     if (countDecrement) {
+       setLiveCount(prev => Math.max(prev - 1, 0));
+     }
+   };
+   const resetLiveCounter = () => {
+     setLiveCount(0);
+   };
+   ```
+   - **Logic**: Functional updates prevent stale closures. Bounds ensure valid range.
+   - **Edge Cases**: At max, increment disabled; at 0, decrement disabled. Reset only if >0.
+   - **Why?**: Prevents invalid states; UI buttons reflect via disabled prop.
+
+2. **Saving Records**:
+   ```tsx
+   const saveRecord = () => {
+     if (!countSave) return;
+     const id = uuidv4();
+     const timestamp = new Date().toISOString();
+     const newRecord: EventRecord = { id, count: liveCount, timestamp, name: eventTitle || undefined };
+     setEventRecords(prev => [...prev, newRecord]);
+     setLiveCount(0);
+     setEventTitle('');
+   };
+   ```
+   - **Logic**: Generates UUID and ISO timestamp. Appends immutably. Clears fields post-save.
+   - **Validation**: Only if count >0 or first record (allows empty saves initially).
+   - **Edge Cases**: Empty name becomes undefined. UUID ensures uniqueness.
+   - **Why UUID/Date-fns?**: UUID collision-proof; ISO for sorting, date-fns for display.
+
+3. **Edit Modal Management**:
+   - `openEditModal(record)`: Sets editing state and opens modal.
+   - `closeEditModal()`: Resets state/refs.
+   - `saveEditedRecord()`: Validates inputs (name ≤100 chars, count 0-MAX valid number), updates record immutably.
+     ```tsx
+     // Validation example
+     if (newCountStr === '') { alert('Count is required.'); return; }
+     const newCount = parseInt(newCountStr, 10);
+     if (isNaN(newCount) || newCount < 0 || newCount > MAX_COUNT) {
+       alert(`Count must be a valid number between 0 and ${MAX_COUNT.toLocaleString()}.`);
+       return;
+     }
+     ```
+   - **Logic**: Uses refs for input values (avoids controlled state complexity in modal). useEffect populates refs on open.
+   - **Edge Cases**: Invalid count/name alerts; trims whitespace. Long names rejected.
+   - **Accessibility**: Modal uses DaisyUI's `modal-open` class; could add ARIA but basic for now.
+
+4. **Deletion**:
+   ```tsx
+   const deleteRecord = (id: string) => {
+     if (confirm(`Are you sure you want to delete this record? ID: ${id.slice(0, 8)}...`)) {
+       setEventRecords(prev => prev.filter(r => r.id !== id));
+     }
+   };
+   ```
+   - **Logic**: Browser confirm with truncated ID for safety. Immutable filter.
+   - **Edge Cases**: No undo; confirms to prevent accidents.
+
+#### useEffect
+```tsx
+useEffect(() => {
+  if (isEditModalOpen && editingRecord) {
+    if (nameInputRef.current) nameInputRef.current.value = editingRecord.name || '';
+    if (countInputRef.current) countInputRef.current.value = editingRecord.count.toString();
+  }
+}, [isEditModalOpen, editingRecord]);
+```
+- **Purpose**: Populates modal inputs when opening. Runs on deps change.
+- **Why Ref?**: Direct DOM manipulation avoids re-render loops in uncontrolled inputs.
+
+#### UI Structure (JSX)
+- **Layout**: Flex container with Header, centered card (counter), records grid, Footer.
+- **Counter Card**: Stat display (`liveCount.toLocaleString()` for commas), +/- buttons (circles, disabled states), name input (controlled, maxLength=100), save/reset buttons.
+  - Classes: DaisyUI (`btn btn-soft btn-circle btn-xl`, `stat`, `input-bordered`); Tailwind (`flex`, `w-full`, `mx-auto`).
+- **Records Grid**: Responsive (`grid-cols-1 sm:2 md:3 lg:4`). Each card: Title (truncate name), count display, actions (edit/delete), formatted timestamp (`format(new Date(record.timestamp), 'MMM dd, yyyy HH:mm:ss')`).
+  - Empty state: Helpful message.
+- **Modal**: DaisyUI modal with form controls, labels, validation alerts.
+
+#### Design Decisions
+- **Immutability**: All updates use spread/filter/map to preserve React's reconciliation.
+- **Persistence**: Integrated via hook; auto-saves on every state change.
+- **Responsiveness**: Tailwind breakpoints (sm/md/lg) for mobile/desktop.
+- **Error Handling**: Alerts for validation; console in hooks (no crashes).
+- **Unused**: `Event` type – Possibly for future multi-event support.
+- **Performance**: Small state; no virtualization needed for records (assumes <100s).
+
+#### Interactions
+- State changes → Re-render UI + localStorage sync.
+- HMR: Vite updates App on changes (seen in terminal logs).
+- Global: No context/providers; all local to App.
+
+### src/components/Header.tsx (Logo Navbar – 93 lines)
+A top navbar component featuring the app logo ("Recounty") with advanced interaction: Context menu for copying the raw SVG asset. Supports both mouse (right-click) and touch (long-press 500ms) for cross-device usability. Uses portals implicitly via fixed positioning.
+
+#### Key Imports
+```tsx
+import { useState, useRef, useEffect } from 'react';
+import type { MouseEvent, TouchEvent } from 'react';  // Event typing
+import EventLogo from '../assets/eventracker.svg';  // As URL for <img>
+import EventLogoSvg from '../assets/eventracker.svg?raw';  // Raw string for clipboard
+```
+
+#### State and Refs
+- `showMenu`: Boolean – Menu visibility.
+- `menuPosition`: {x: number, y: number} – Absolute position for menu.
+- `isLongPress`: Boolean – Tracks touch hold.
+- `timerRef`: Ref<number | null> – Timeout ID for long-press.
+
+#### Core Functions
+1. **Context Menu (Desktop)**:
+   ```tsx
+   const handleContextMenu = (e: MouseEvent<HTMLImageElement>) => {
+     e.preventDefault();  // Block native menu
+     setMenuPosition({ x: e.clientX, y: e.clientY });
+     setShowMenu(true);
+   };
+   ```
+   - Prevents default browser menu; positions at cursor.
+
+2. **Touch Handling (Mobile)**:
+   ```tsx
+   const handleTouchStart = (e: TouchEvent<HTMLImageElement>) => {
+     setIsLongPress(true);
+     if (timerRef.current) clearTimeout(timerRef.current);
+     timerRef.current = setTimeout(() => {
+       if (isLongPress) {
+         const touch = e.touches[0];
+         setMenuPosition({ x: touch.clientX, y: touch.clientY });
+         setShowMenu(true);
+       }
+     }, 500);  // 0.5s threshold
+   };
+   const handleTouchEnd = () => {
+     if (timerRef.current) clearTimeout(timerRef.current);
+     setIsLongPress(false);
+   };
+   const handleTouchMove = handleTouchEnd;  // Cancel on drag
+   ```
+   - **Logic**: Starts timer on touchstart; shows menu if held 500ms without move/end.
+   - **Edge Cases**: Short tap ignored; move ends press. Clears timer to avoid leaks.
+   - **Why 500ms?**: Standard for long-press; balances usability.
+
+3. **Copy SVG**:
+   ```tsx
+   const handleCopySvg = () => {
+     navigator.clipboard.writeText(EventLogoSvg).then(() => {
+       setShowMenu(false);
+     });
+   };
+   ```
+   - Async clipboard API; hides menu on success. No error handling (assumes modern browser).
+
+4. **useEffect for Outside Clicks**:
+   ```tsx
+   useEffect(() => {
+     if (showMenu) {
+       const handleClickOutside = () => setShowMenu(false);
+       document.addEventListener('click', handleClickOutside);
+       return () => document.removeEventListener('click', handleClickOutside);
+     }
+   }, [showMenu]);
+   ```
+   - Global listener closes menu on external clicks. Cleanup prevents memory leaks.
+
+#### UI Structure
+- **Navbar**: DaisyUI (`navbar bg-base-100 shadow-sm container mx-auto`).
+  - Ghost button (`btn btn-ghost text-xl`) with image (size-10) and text.
+  - Event handlers on `<img>`.
+- **Menu**: Fixed dropdown (`fixed menu bg-base-100 border rounded-box shadow-lg p-2 z-50`), positioned via inline style.
+  - Single button: "Copy SVG" with hover.
+
+#### Design Decisions
+- **Cross-Platform**: Unified menu for mouse/touch.
+- **Vite Asset Handling**: `?raw` query for string import.
+- **Accessibility**: Could add role="button" to img, but basic img alt is present.
+- **Edge Cases**: Menu off-screen? Fixed positioning may clip; no bounds check.
+
+#### Interactions
+- Triggers from logo → Positions menu → Copy closes. Global click closes.
+- No state persistence; local to component.
+
+### src/components/Footer.tsx (Copyright Notice – 11 lines)
+A minimal, static footer component displaying a dynamic copyright year. Uses DaisyUI for consistent styling.
+
+#### Key Code
+```tsx
+function Footer() {
+  return (
+    <footer className="footer sm:footer-horizontal footer-center bg-base-300 text-base-content p-4">
+      <aside>
+        <p>Copyright © {new Date().getFullYear()} - rafaoli</p>
+      </aside>
+    </footer>
+  )
+}
+export default Footer
+```
+- **Logic**: `new Date().getFullYear()` auto-updates year.
+- **Styling**: Responsive (`sm:footer-horizontal` for mobile stack), centered, base colors.
+
+#### Interactions and Edge Cases
+- None; renders once. Works in all timezones (year is universal).
+- **Why Dynamic?**: Avoids hardcoding; updates annually without code changes.
+
+### src/hooks/useLocalStorage.ts (Persistence Hook – 23 lines)
+A reusable, generic hook that syncs React state with localStorage. Provides a drop-in replacement for `useState` with automatic persistence. Handles JSON parsing/stringification and errors.
+
+#### Key Code
+```tsx
+import { useState, useEffect } from 'react';
+
+export function useLocalStorage<T>(key: string, initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [storedValue, setStoredValue] = useState<T>(() => {
+    try {
+      const item = window.localStorage.getItem(key);
+      return item ? JSON.parse(item) as T : initialValue;
+    } catch (error) {
+      console.error(`Error reading localStorage key "${key}":`, error);
+      return initialValue;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(storedValue));
+    } catch (error) {
+      console.error(`Error setting localStorage key "${key}":`, error);
+    }
+  }, [key, storedValue]);
+
+  return [storedValue, setStoredValue];
+}
+```
+- **Initialization**: Lazy initializer runs once; tries parse, falls back to initial.
+- **Persistence**: useEffect on deps; stringify on every set.
+- **Typing**: Generic `<T>`; setter matches `useState`.
+- **Error Handling**: Try-catch logs errors (e.g., quota exceeded, parse fails); no throws to avoid crashes.
+
+#### Design Decisions
+- **Why Custom?**: Built-in localStorage lacks React integration; this auto-syncs.
+- **Immutability**: Setter accepts value or updater function.
+- **Browser Compat**: Assumes `window.localStorage`; fails gracefully in non-browser (e.g., SSR – but SPA only).
+
+#### Usage in App
+- `useLocalStorage<number>('eventLiveCounter', 0)`
+- `useLocalStorage<EventRecord[]>('eventRecords', [])`
+- `useLocalStorage<Event['name']>('eventName', '')`
+- **Interactions**: Every set triggers save; reads on mount/refresh.
+
+#### Edge Cases
+- Invalid JSON: Falls to initial.
+- Storage full: Logs error, state unchanged.
+- Key changes: Effect re-runs (unlikely).
+
+### src/types/types.ts (Data Models – 12 lines)
+Defines TypeScript interfaces for type safety across the app. Prevents runtime errors from mismatched data.
+
+#### Key Code
+```tsx
+export interface EventRecord {
+  id: string;  // UUID
+  count: number;  // ≥0 integer
+  timestamp: string;  // ISO string
+  name?: string;  // Optional event name
+}
+
+export interface Event {
+  id: string;
+  name: string;
+  records: EventRecord[];  // Array of records
+}
+```
+- **EventRecord**: Core saved item; `name` optional for unnamed events.
+- **Event**: Aggregates records under a named event (not used in current App; perhaps for future grouping).
+
+#### Interactions
+- Imported in App for state typing.
+- Ensures `map`/`filter` preserve types.
+- **Benefits**: IDE autocompletion, compile-time checks.
+
+### src/index.css (Global Styles – 4 lines)
+Entry for Tailwind and DaisyUI configuration. Applied to the entire app via main.tsx import.
+
+#### Key Code
+```css
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+}
+```
+- **Tailwind**: Imports base/utilities/components.
+- **DaisyUI**: Plugin enables themes; light default, dark if system prefers.
+
+#### Interactions
+- Enables classes like `btn-primary`, `modal-open`.
+- **Media Query**: `@prefersdark` auto-switches themes.
+- **Customization**: No overrides; uses defaults.
+
+### src/App.css (Unused Styles – 0 lines)
+Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `className="flex flex-col"`). No component-specific CSS modules needed.
+
+#### Why Empty?
+- Tailwind's utility-first approach reduces CSS files.
+- If scoped styles were added (e.g., animations), they'd go here.
+
+## Overall Data Flow and Architecture
+
+### State Management
+- **Sources**: localStorage → Hook initializer → useState.
+- **Updates**: User action → Setter → Re-render + useEffect save.
+- **Records**: Array grows; edits/deletes mutate immutably.
+
+### Component Hierarchy
+- App (root)
+  - Header
+  - Main Content (counter + grid)
+  - Footer
+  - Modal (conditional)
+
+### Event Handling
+- Clicks: Button onClick handlers.
+- Inputs: onChange for title; refs for modal.
+- Global: Document listeners in Header.
+
+### Persistence and Sync
+- Three keys: 'eventLiveCounter', 'eventRecords', 'eventName'.
+- JSON: Numbers/strings fine; arrays/objects handled.
+
+### Responsiveness and Themes
+- Tailwind: Mobile-first (e.g., `h-screen`, grid cols).
+- DaisyUI: Semantic classes (e.g., `btn-success` for save).
+- Dark Mode: Auto via CSS prefers-color-scheme.
+
+## Error Handling and Validation
+- **Inputs**: Alerts for invalid count/name; prevents saves.
+- **Storage**: Console errors; fallbacks.
+- **No Network**: Client-only, no fetch errors.
+- **Browser**: Assumes modern (clipboard, localStorage); degrades gracefully.
+
+## Testing and Debugging Notes
+- **Unit Tests**: Could test hook with jsdom (mock localStorage).
+- **E2E**: Cypress for interactions (counter, modal).
+- **Console**: Errors logged; no production alerts ideally (use toast lib).
+- **StrictMode**: Double-invokes effects in dev for purity checks.
+
+## Potential Improvements and Extensions
+- **Features**:
+  - Multi-event support using `Event` interface (tabs/groups).
+  - Search/filter/sort records.
+  - Export (CSV/JSON download).
+  - Undo for deletes.
+  - Offline PWA (service worker).
+- **UX**:
+  - Toast notifications instead of alerts/confirms.
+  - Keyboard shortcuts (e.g., +/- keys).
+  - Accessibility: Screen reader labels, focus management in modal.
+- **Code**:
+  - Extract counter logic to custom hook.
+  - Use Zod for validation.
+  - Add PropTypes if TS removed.
+  - Performance: Memoize records grid if large.
+- **Security**: Client-only; no sensitive data. Sanitize names if extended.
+
+This verbose documentation provides an in-depth analysis of the codebase, suitable for onboarding or maintenance. It reflects the state as of the last code review. For updates, regenerate after changes.
+
+Last Updated: [Insert Date]

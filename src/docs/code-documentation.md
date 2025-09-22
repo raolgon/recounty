@@ -8,10 +8,13 @@ This React TypeScript application, built using Vite as the build tool, serves as
 - **Live Counter**: Increment and decrement a counter with bounds checking (0 to 999,999,999) to prevent overflow or negative values.
 - **Event Naming**: Optional text input for naming the event before saving.
 - **Record Saving**: Persist counts as records with UUIDs, ISO timestamps, and names; automatically clears the live counter after save.
-- **Record Management**: View saved records in a responsive grid, edit details via a modal (with validation), and delete with confirmation.
-- **Persistence**: All state (counter, records, event name) is stored in the browser's localStorage for session-to-session retention.
+- **Dual View Modes**: View saved records in either table format (10 items per page) or card grid format (9 cards per page) with seamless switching.
+- **Pagination**: Navigate through saved records with Previous/Next controls and page indicators showing current page and total records.
+- **Record Management**: Edit details via a modal (with validation) and delete with confirmation in both view modes.
+- **Persistence**: All state (counter, records, event name, current page, view mode) is stored in the browser's localStorage for session-to-session retention.
 - **UI/UX**: Responsive design using Tailwind CSS and DaisyUI components, supporting light/dark themes. Includes icons from Lucide React for intuitive interactions.
 - **Interactivity**: Context menu on logo for copying SVG (desktop right-click or mobile long-press).
+- **Layout Optimization**: Fixed layout ensures header and footer remain visible when viewing many records, with proper scrolling behavior.
 
 ### Technical Stack
 - **Frontend Framework**: React 18+ with TypeScript for type safety.
@@ -28,10 +31,12 @@ This React TypeScript application, built using Vite as the build tool, serves as
 
 ### App Flow
 1. User loads the app → `main.tsx` renders `App` in strict mode.
-2. `App` initializes state from localStorage.
+2. `App` initializes state from localStorage (including view mode and current page).
 3. User interacts with counter → State updates trigger re-renders and persistence.
-4. Save → New record added, UI updates grid.
-5. Edit/Delete → Modal or confirmation handles changes, state updates propagate.
+4. Save → New record added, UI updates display (table or cards based on view mode).
+5. View Switching → Toggle between table (10/page) and card (9/page) views, resets to page 1.
+6. Pagination → Navigate through pages with Previous/Next controls, state persists across sessions.
+7. Edit/Delete → Modal or confirmation handles changes, state updates propagate to current view.
 
 The app is single-page, no routing needed. It handles edge cases like empty records, invalid inputs, and max lengths. No backend; fully client-side.
 
@@ -112,11 +117,23 @@ import Footer from './components/Footer';
 - `isEditModalOpen`: Boolean – Controls modal visibility.
 - `editingRecord`: EventRecord | null – Currently editing item.
 - `eventTitle`: String from localStorage (default '') – Optional name.
+- `currentPage`: Number from useState (default 1) – Current pagination page.
+- `viewMode`: 'table' | 'cards' from useState (default 'table') – Current display mode.
 - `nameInputRef` / `countInputRef`: Refs for modal inputs (uncontrolled for simplicity).
 
 Constants:
 - `MAX_COUNT = 999999999`: Upper bound to avoid JS number limits.
+- `ITEMS_PER_PAGE_TABLE = 10`: Number of records shown per page in table view.
+- `ITEMS_PER_PAGE_CARDS = 9`: Number of cards shown per page in card view.
 - Derived: `countIncrement` (can +1?), `countDecrement` (can -1?), `countSave` (can save? – count >0 or no records).
+
+#### Pagination Logic
+- `itemsPerPage`: Dynamic based on viewMode (10 for table, 9 for cards).
+- `totalPages`: Calculated as `Math.ceil(eventRecords.length / itemsPerPage)`.
+- `startIndex` / `endIndex`: Slice indices for current page records.
+- `currentRecords`: Sliced array of records for current page.
+- `goToNextPage()` / `goToPrevPage()`: Navigation handlers with bounds checking.
+- `useEffect`: Resets currentPage when records change or exceed total pages.
 
 #### Core Functions
 1. **Counter Handlers**:
@@ -197,11 +214,15 @@ useEffect(() => {
 - **Why Ref?**: Direct DOM manipulation avoids re-render loops in uncontrolled inputs.
 
 #### UI Structure (JSX)
-- **Layout**: Flex container with Header, centered card (counter), records grid, Footer.
+- **Layout**: Flex container with Header, centered card (counter), records section with view switcher, Footer.
 - **Counter Card**: Stat display (`liveCount.toLocaleString()` for commas), +/- buttons (circles, disabled states), name input (controlled, maxLength=100), save/reset buttons.
   - Classes: DaisyUI (`btn btn-soft btn-circle btn-xl`, `stat`, `input-bordered`); Tailwind (`flex`, `w-full`, `mx-auto`).
-- **Records Grid**: Responsive (`grid-cols-1 sm:2 md:3 lg:4`). Each card: Title (truncate name), count display, actions (edit/delete), formatted timestamp (`format(new Date(record.timestamp), 'MMM dd, yyyy HH:mm:ss')`).
-  - Empty state: Helpful message.
+- **View Switcher**: Toggle buttons for "Table View" and "Card View" with active state styling.
+- **Records Display**:
+  - **Table View**: Responsive table with columns for Event Name, Count, Date, Actions. Zebra striping, horizontal scroll on mobile.
+  - **Card View**: Responsive grid (`grid-cols-1 sm:2 lg:3`). Each card: Title (truncate name), count display, actions (edit/delete), formatted timestamp.
+  - Empty state: Helpful message shown when no records exist.
+- **Pagination Controls**: Previous/Next buttons with disabled states, page indicator ("Page X of Y"), total record count.
 - **Modal**: DaisyUI modal with form controls, labels, validation alerts.
 
 #### Design Decisions
@@ -307,28 +328,60 @@ import EventLogoSvg from '../assets/eventracker.svg?raw';  // Raw string for cli
 - Triggers from logo → Positions menu → Copy closes. Global click closes.
 - No state persistence; local to component.
 
-### src/components/Footer.tsx (Copyright Notice – 11 lines)
-A minimal, static footer component displaying a dynamic copyright year. Uses DaisyUI for consistent styling.
+### src/components/Footer.tsx (Copyright Notice with Social Links – 25 lines)
+A footer component displaying dynamic copyright year and social media links (X/Twitter and GitHub). Features clean SVG icons with hover effects and proper accessibility attributes.
 
 #### Key Code
 ```tsx
 function Footer() {
-  return (
-    <footer className="footer sm:footer-horizontal footer-center bg-base-300 text-base-content p-4">
-      <aside>
-        <p>Copyright © {new Date().getFullYear()} - rafaoli</p>
-      </aside>
-    </footer>
-  )
+    const currentYear = new Date().getFullYear();
+
+    return (
+        <footer className="footer sm:footer-horizontal footer-center bg-base-300 text-base-content p-4">
+            <aside>
+                <p>Copyright © {currentYear} - made by rafaoli</p>
+                <div className="flex gap-4 mt-2 justify-center">
+                    <a href="https://x.com/RafaOlivares77" target="_blank" rel="noopener noreferrer"
+                       className="text-base-content hover:text-primary transition-colors duration-200"
+                       aria-label="Follow on X (Twitter)">
+                        <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="w-6 h-6">
+                            <title>X</title>
+                            <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/>
+                        </svg>
+                    </a>
+                    <a href="https://github.com/rafaoli" target="_blank" rel="noopener noreferrer"
+                       className="text-base-content hover:text-primary transition-colors duration-200"
+                       aria-label="View GitHub profile">
+                        <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="w-6 h-6">
+                            <title>GitHub</title>
+                            <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
+                        </svg>
+                    </a>
+                </div>
+            </aside>
+        </footer>
+    )
 }
 export default Footer
 ```
-- **Logic**: `new Date().getFullYear()` auto-updates year.
-- **Styling**: Responsive (`sm:footer-horizontal` for mobile stack), centered, base colors.
+- **Logic**: `new Date().getFullYear()` auto-updates copyright year.
+- **Social Links**: X (Twitter) and GitHub profile links with proper SVG icons.
+- **Styling**: Responsive layout, hover effects with color transitions, consistent 24x24px icons.
+- **Accessibility**: ARIA labels, semantic anchor tags, proper titles for screen readers.
 
 #### Interactions and Edge Cases
-- None; renders once. Works in all timezones (year is universal).
+- **Hover Effects**: Icons change to primary color on hover with smooth transitions.
+- **External Links**: Open in new tabs with `rel="noopener noreferrer"` for security.
+- **Responsive**: Social icons stack vertically on mobile, horizontal on larger screens.
+- **Timezones**: Copyright year works universally.
 - **Why Dynamic?**: Avoids hardcoding; updates annually without code changes.
+- **SVG Icons**: Clean, scalable vector graphics that match the app's design system.
+
+#### Design Decisions
+- **Simple Icons**: Used clean SVG implementations instead of external icon libraries.
+- **Consistent Sizing**: All icons are 24x24px (w-6 h-6 in Tailwind).
+- **Color Theming**: Uses DaisyUI's color system (text-base-content → hover:text-primary).
+- **Security**: External links use security best practices.
 
 ### src/hooks/useLocalStorage.ts (Persistence Hook – 23 lines)
 A reusable, generic hook that syncs React state with localStorage. Provides a drop-in replacement for `useState` with automatic persistence. Handles JSON parsing/stringification and errors.
@@ -434,9 +487,11 @@ Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `classNa
 ## Overall Data Flow and Architecture
 
 ### State Management
-- **Sources**: localStorage → Hook initializer → useState.
+- **Sources**: localStorage → Hook initializer → useState (includes viewMode and currentPage).
 - **Updates**: User action → Setter → Re-render + useEffect save.
 - **Records**: Array grows; edits/deletes mutate immutably.
+- **View Mode**: Toggle between 'table' and 'cards' with automatic page reset.
+- **Pagination**: Dynamic items per page (10 for table, 9 for cards), bounds checking, auto-adjustment.
 
 ### Component Hierarchy
 - App (root)
@@ -446,13 +501,16 @@ Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `classNa
   - Modal (conditional)
 
 ### Event Handling
-- Clicks: Button onClick handlers.
+- Clicks: Button onClick handlers for counter, save, edit, delete, view switching, and pagination.
 - Inputs: onChange for title; refs for modal.
 - Global: Document listeners in Header.
+- View Switching: Toggles between table and card modes, resets pagination to page 1.
+- Pagination: Previous/Next navigation with bounds checking and disabled states.
 
 ### Persistence and Sync
-- Three keys: 'eventLiveCounter', 'eventRecords', 'eventName'.
+- Five keys: 'eventLiveCounter', 'eventRecords', 'eventName', 'currentPage', 'viewMode'.
 - JSON: Numbers/strings fine; arrays/objects handled.
+- View mode and pagination state persist across browser sessions.
 
 ### Responsiveness and Themes
 - Tailwind: Mobile-first (e.g., `h-screen`, grid cols).
@@ -474,21 +532,38 @@ Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `classNa
 ## Potential Improvements and Extensions
 - **Features**:
   - Multi-event support using `Event` interface (tabs/groups).
-  - Search/filter/sort records.
-  - Export (CSV/JSON download).
-  - Undo for deletes.
-  - Offline PWA (service worker).
+  - Search/filter functionality within current view mode.
+  - Export records (CSV/JSON download) with current view formatting.
+  - Sort records by date, count, or name in both table and card views.
+  - Undo for deletes with toast notifications.
+  - Bulk operations (select multiple records for batch edit/delete).
+  - Offline PWA (service worker) for mobile app-like experience.
 - **UX**:
-  - Toast notifications instead of alerts/confirms.
-  - Keyboard shortcuts (e.g., +/- keys).
-  - Accessibility: Screen reader labels, focus management in modal.
+  - Toast notifications instead of browser alerts/confirms.
+  - Keyboard shortcuts (e.g., +/- keys for counter, Tab to switch views).
+  - Accessibility: Screen reader labels, focus management in modal, table navigation.
+  - View preferences: Remember user's last selected view mode.
+  - Loading states for pagination with many records.
+  - Infinite scroll option as alternative to pagination.
 - **Code**:
   - Extract counter logic to custom hook.
-  - Use Zod for validation.
+  - Extract pagination logic to reusable hook.
+  - Use Zod for validation schemas.
   - Add PropTypes if TS removed.
-  - Performance: Memoize records grid if large.
+  - Performance: Virtual scrolling for very large record sets, React.memo for view components.
+  - Custom hooks for view mode management.
 - **Security**: Client-only; no sensitive data. Sanitize names if extended.
+- **Layout**: Responsive table columns, customizable items per page, grid density options.
 
 This verbose documentation provides an in-depth analysis of the codebase, suitable for onboarding or maintenance. It reflects the state as of the last code review. For updates, regenerate after changes.
 
-Last Updated: [Insert Date]
+**Recent Updates (Latest Changes):**
+- Added dual view modes: Table view (10 items/page) and Card view (9 cards/page)
+- Implemented pagination with Previous/Next controls and page indicators
+- Added view switcher toggle functionality with state persistence
+- Fixed layout issues to ensure header/footer visibility with many records
+- Enhanced responsive design for both table and card layouts
+- Added social media icons (X/Twitter and GitHub) to footer with hover effects
+- Improved footer accessibility with proper ARIA labels and semantic markup
+
+Last Updated: September 22, 2025

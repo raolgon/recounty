@@ -14,7 +14,6 @@ interface EditModalProps {
 
 export default function EditModal({
   isEditModalOpen,
-  editingRecord,
   nameInputRef,
   countInputRef,
   saveEditedRecord,

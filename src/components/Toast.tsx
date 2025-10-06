@@ -5,6 +5,6 @@ interface ToastProps {
   className?: string
 }
 
-export default function Toast({ className }: ToastProps) {
+export default function Toast({ className: _className }: ToastProps) {
   return null
 }

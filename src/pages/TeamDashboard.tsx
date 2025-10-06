@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react'
-import { Minus, Plus, Save, RotateCcw, Users, Settings, LogOut, UserPlus } from 'lucide-react'
+import { Minus, Plus, Save, RotateCcw, Users, LogOut, UserPlus } from 'lucide-react'
 
 import { useAuth } from '../contexts/AuthContext'
 import AuthModal from '../components/AuthModal'
-import { teamService, eventService, eventRecordService } from '../services/supabaseService'
+import { eventService, eventRecordService } from '../services/supabaseService'
 import type { UserTeam } from '../types/types'
 import Layout from '../components/Layout'
 const TeamDashboard: React.FC = () => {

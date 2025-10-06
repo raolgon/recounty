@@ -12,7 +12,7 @@ export function useIndexedDB<T>(
   options: UseIndexedDBOptions = {}
 ): [T, React.Dispatch<React.SetStateAction<T>>] {
   const dbRef = useRef<IDBDatabase | null>(null)
-  const { fallbackToLocalStorage = true, onMigration, onError } = options
+  const { fallbackToLocalStorage = true, onMigration: _onMigration, onError: _onError } = options
 
   // Initialize database
   const initDB = useCallback((): Promise<IDBDatabase> => {

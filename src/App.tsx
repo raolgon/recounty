@@ -4,8 +4,6 @@ import { ToastProvider } from './contexts/ToastContext'
 import Home from './pages/Home'
 import Counter from './pages/Counter'
 import TeamDashboard from './pages/TeamDashboard'
-import Header from './components/Header'
-import Footer from './components/Footer'
 import ToastContainer from './components/ToastContainer'
 
 function App() {

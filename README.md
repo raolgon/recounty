@@ -1,4 +1,4 @@
-# 🎯 Event Tracker
+# Recounty
 
 A modern, responsive web application for tracking event attendance and managing event records. Built with React, TypeScript, and Vite, featuring dual view modes (table and cards) with pagination, real-time counter functionality, and persistent storage.
 

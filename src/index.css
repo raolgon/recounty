@@ -2,3 +2,76 @@
 @plugin "daisyui" {
   themes: light --default, dark --prefersdark;
 }
+
+/* Toast Animations */
+.toast {
+  animation: toast-in 0.3s ease-out;
+}
+
+.toast.animate-out {
+  animation: toast-out 0.3s ease-in forwards;
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes toast-out {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+.progress-bar {
+  animation: progress linear forwards;
+}
+
+@keyframes progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+/* Toast Container */
+.toast-container {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.toast-container > * {
+  pointer-events: auto;
+}
+
+/* Ensure toasts stack properly */
+.toast-container .toast {
+  margin-bottom: 0.5rem;
+  max-width: 24rem;
+}
+
+/* Toast hover effects */
+.toast:hover {
+  transform: translateX(-0.25rem);
+}
+
+/* Progress bar styling */
+.toast .progress-bar {
+  transition: width 0.05s linear;
+}

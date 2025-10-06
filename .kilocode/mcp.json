@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase",
+        "--project-ref=brkjvqnmbbuwlegpnqkd"
+      ],
+      "env": {
+        "SUPABASE_ACCESS_TOKEN": "sbp_18e80696535c8f07b10902bcbe9ee693e8b576a9"
+      }
+    },
+    "daisyui Docs": {
+      "url": "https://gitmcp.io/saadeghi/daisyui"
+    }
+  }
+}

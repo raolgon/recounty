@@ -1,93 +1,105 @@
+import { Link, useLocation } from 'react-router-dom'
+import { cn } from '../lib/utils'
+import EventLogo from '../assets/eventracker.svg'
+import ThemeSwitcher from './ThemeSwitcher'
 
-import { useState, useRef, useEffect } from 'react';
-import type { MouseEvent, TouchEvent } from 'react';
- 
-import EventLogo from '../assets/eventracker.svg';
-import EventLogoSvg from '../assets/eventracker.svg?raw';
- 
-function Header() {
-    const [showMenu, setShowMenu] = useState(false);
-    const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
-    const [isLongPress, setIsLongPress] = useState(false);
-    const timerRef = useRef<number | null>(null);
-
-    useEffect(() => {
-        if (showMenu) {
-            const handleClickOutside = () => setShowMenu(false);
-            document.addEventListener('click', handleClickOutside);
-            return () => document.removeEventListener('click', handleClickOutside);
-        }
-    }, [showMenu]);
-
-    const handleContextMenu = (e: MouseEvent<HTMLImageElement>) => {
-        e.preventDefault();
-        setMenuPosition({ x: e.clientX, y: e.clientY });
-        setShowMenu(true);
-    };
-
-    const handleTouchStart = (e: TouchEvent<HTMLImageElement>) => {
-        setIsLongPress(true);
-        if (timerRef.current) {
-            clearTimeout(timerRef.current);
-        }
-        timerRef.current = setTimeout(() => {
-            if (isLongPress) {
-                const touch = e.touches[0];
-                setMenuPosition({ x: touch.clientX, y: touch.clientY });
-                setShowMenu(true);
-            }
-        }, 500);
-    };
-
-    const handleTouchEnd = () => {
-        if (timerRef.current) {
-            clearTimeout(timerRef.current);
-        }
-        setIsLongPress(false);
-    };
-
-    const handleTouchMove = handleTouchEnd;
-
-    const handleCopySvg = () => {
-        navigator.clipboard.writeText(EventLogoSvg).then(() => {
-            setShowMenu(false);
-        });
-    };
-
-    return (
-        <>
-            <div className="navbar bg-base-100 shadow-sm container mx-auto">
-                <div className="flex-1">
-                    <a className="btn btn-ghost text-xl flex items-center gap-2">
-                      <img
-                        src={EventLogo}
-                        alt="Recounty Logo"
-                        className="size-10"
-                        onContextMenu={handleContextMenu}
-                        onTouchStart={handleTouchStart}
-                        onTouchEnd={handleTouchEnd}
-                        onTouchMove={handleTouchMove}
-                      />
-                      Recounty
-                    </a>
-                </div>
-        </div>
-
-        {showMenu && (
-            <div
-                className="fixed menu bg-base-100 border rounded-box shadow-lg p-2 z-50"
-                style={{ left: `${menuPosition.x}px`, top: `${menuPosition.y}px` }}
-            >
-                <button
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100"
-                    onClick={handleCopySvg}
-                >
-                    Copy SVG
-                </button>
-            </div>
-        )}
-    </>
-    );
+interface HeaderProps {
+  className?: string
 }
 
-export default Header;
+export default function Header({ className }: HeaderProps) {
+  const location = useLocation()
+
+  const navItems = [
+    { path: '/', label: 'Home' },
+    { path: '/Counter', label: 'Counter' },
+    // { path: '/teams', label: 'Team Dashboard' }
+  ]
+
+  return (
+    <header className={cn(
+      'navbar bg-base-200 shadow-sm',
+      className
+    )}>
+      <div className="navbar-start">
+        <Link
+          to="/"
+          className={cn(
+            'btn btn-ghost text-xl flex items-center gap-2'
+          )}
+        >
+          <img
+            src={EventLogo}
+            alt="Recounty Logo"
+            className="size-10"
+          />
+          Recounty
+        </Link>
+      </div>
+
+      <nav className="navbar-center hidden lg:flex">
+        <ul className="menu menu-horizontal px-1">
+          {navItems.map((item) => (
+            <li key={item.path}>
+              <Link
+                to={item.path}
+                className={cn(
+                  'px-4 py-2 rounded-lg transition-colors',
+                  location.pathname === item.path
+                    ? 'bg-primary text-primary-content'
+                    : 'hover:bg-base-200'
+                )}
+              >
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className="navbar-end">
+        <ThemeSwitcher className="mr-2" />
+        <div className="dropdown dropdown-end">
+          <button
+            tabIndex={0}
+            className="btn btn-ghost lg:hidden"
+            aria-label="Open menu"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-5 w-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M4 6h16M4 12h8m-8 6h16"
+              />
+            </svg>
+          </button>
+          <ul
+            tabIndex={0}
+            className="menu menu-sm dropdown-content mt-3 z-[1] p-2 shadow bg-base-100 rounded-box w-52"
+          >
+            {navItems.map((item) => (
+              <li key={item.path}>
+                <Link
+                  to={item.path}
+                  className={cn(
+                    location.pathname === item.path ? 'bg-primary text-primary-content' : ''
+                  )}
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {/* <button className="btn btn-primary">Login</button> */}
+      </div>
+    </header>
+  )
+}

@@ -2,16 +2,17 @@
 
 ## Project Overview
 
-This React TypeScript application, built using Vite as the build tool, serves as an event attendance counter tool. The primary functionality revolves around tracking live attendee counts for events, saving historical records with optional event names, and managing those records through editing and deletion. The app is designed for simplicity and usability, targeting users who need to quickly log attendance at events like workshops, meetings, or gatherings.
+This React TypeScript application, built using Vite as the build tool, serves as an event attendance counter tool with a unified data architecture. The primary functionality revolves around managing complete Event objects that contain both live attendee counts and historical saved records, providing a single source of truth for all event data. The app is designed for simplicity and usability, targeting users who need to quickly log attendance at events like workshops, meetings, or gatherings.
 
 ### Core Features
-- **Live Counter**: Increment and decrement a counter with bounds checking (0 to 999,999,999) to prevent overflow or negative values.
-- **Event Naming**: Optional text input for naming the event before saving.
-- **Record Saving**: Persist counts as records with UUIDs, ISO timestamps, and names; automatically clears the live counter after save.
-- **Dual View Modes**: View saved records in either table format (10 items per page) or card grid format (9 cards per page) with seamless switching.
-- **Pagination**: Navigate through saved records with Previous/Next controls and page indicators showing current page and total records.
-- **Record Management**: Edit details via a modal (with validation) and delete with confirmation in both view modes.
-- **Persistence**: All state (counter, records, event name, current page, view mode) is stored in the browser's localStorage for session-to-session retention.
+- **Unified Event Management**: Single Event object containing live counter, event name, and saved records for complete data organization.
+- **Live Counter**: Increment and decrement Event.currentCount with bounds checking (0 to 999,999,999) to prevent overflow or negative values.
+- **Event Naming**: Event name stored in Event.name with real-time updates and persistence.
+- **Record Saving**: Save current count as SavedRecord in Event.savedRecords array with UUIDs and ISO timestamps; automatically resets Event.currentCount after save.
+- **Dual View Modes**: View Event.savedRecords in either table format (10 items per page) or card grid format (9 cards per page) with seamless switching.
+- **Pagination**: Navigate through Event.savedRecords with Previous/Next controls and page indicators showing current page and total records.
+- **Record Management**: Edit SavedRecord details via modal (with validation) and delete with confirmation in both view modes.
+- **Persistence**: Complete Event object (including currentCount, savedRecords, name, timestamps) stored in localStorage for session-to-session retention.
 - **UI/UX**: Responsive design using Tailwind CSS and DaisyUI components, supporting light/dark themes. Includes icons from Lucide React for intuitive interactions.
 - **Interactivity**: Context menu on logo for copying SVG (desktop right-click or mobile long-press).
 - **Layout Optimization**: Fixed layout ensures header and footer remain visible when viewing many records, with proper scrolling behavior.
@@ -19,24 +20,25 @@ This React TypeScript application, built using Vite as the build tool, serves as
 ### Technical Stack
 - **Frontend Framework**: React 18+ with TypeScript for type safety.
 - **Build Tool**: Vite for fast hot module replacement (HMR) and development server.
-- **State Management**: React hooks (`useState`, `useEffect`, `useRef`) combined with a custom `useLocalStorage` hook.
+- **State Management**: React hooks (`useState`, `useEffect`, `useRef`) combined with a custom `useLocalStorage` hook for unified Event object management.
 - **Styling**: Tailwind CSS utilities for layout and DaisyUI for pre-built components (buttons, cards, modals).
+- **Type System**: Unified Event interface with nested SavedRecord structure for complete type safety.
 - **Utilities**:
-  - `uuid` (v4) for unique record IDs.
+  - `uuid` (v4) for unique Event and SavedRecord IDs.
   - `date-fns` for human-readable timestamp formatting.
   - Lucide React for scalable icons.
-- **Persistence**: Browser localStorage with JSON serialization.
+- **Persistence**: Browser localStorage with JSON serialization of complete Event objects.
 - **Themes**: DaisyUI's light (default) and dark modes, respecting system preferences.
 - **Development Tools**: ESLint for linting, TypeScript for types, PNPM for package management.
 
 ### App Flow
 1. User loads the app → `main.tsx` renders `App` in strict mode.
-2. `App` initializes state from localStorage (including view mode and current page).
-3. User interacts with counter → State updates trigger re-renders and persistence.
-4. Save → New record added, UI updates display (table or cards based on view mode).
-5. View Switching → Toggle between table (10/page) and card (9/page) views, resets to page 1.
-6. Pagination → Navigate through pages with Previous/Next controls, state persists across sessions.
-7. Edit/Delete → Modal or confirmation handles changes, state updates propagate to current view.
+2. `App` initializes unified Event object from localStorage (including currentCount, savedRecords, name, timestamps).
+3. User interacts with counter → Event.currentCount updates trigger re-renders and persistence.
+4. Save → New SavedRecord added to Event.savedRecords, Event.currentCount reset to 0.
+5. View Switching → Toggle between table (10/page) and card (9/page) views of Event.savedRecords, resets to page 1.
+6. Pagination → Navigate through Event.savedRecords with Previous/Next controls, state persists across sessions.
+7. Edit/Delete → Modal or confirmation handles SavedRecord changes, Event.savedRecords array updated.
 
 The app is single-page, no routing needed. It handles edge cases like empty records, invalid inputs, and max lengths. No backend; fully client-side.
 
@@ -104,7 +106,7 @@ The heart of the application. This functional component manages all state, handl
 import { Minus, Plus, Save, RotateCcw, Edit3, Trash2 } from 'lucide-react'  // Icons
 import { useState, useEffect, useRef } from 'react';  // Core hooks
 import { useLocalStorage } from './hooks/useLocalStorage';  // Custom persistence
-import type { EventRecord, Event } from './types/types';  // Types (Event unused)
+import type { Event, SavedRecord } from './types/types';  // Unified Event interface
 import { v4 as uuidv4 } from 'uuid';  // Unique IDs
 import { format } from 'date-fns';  // Date formatting
 import Header from './components/Header';
@@ -112,11 +114,9 @@ import Footer from './components/Footer';
 ```
 
 #### State and Refs
-- `liveCount`: Number from localStorage (default 0) – Current attendees.
-- `eventRecords`: Array<EventRecord> from localStorage (default []) – Saved history.
+- `event`: Event object from localStorage – Complete event data including currentCount, savedRecords, name, and timestamps.
 - `isEditModalOpen`: Boolean – Controls modal visibility.
-- `editingRecord`: EventRecord | null – Currently editing item.
-- `eventTitle`: String from localStorage (default '') – Optional name.
+- `editingRecord`: SavedRecord | null – Currently editing saved record.
 - `currentPage`: Number from useState (default 1) – Current pagination page.
 - `viewMode`: 'table' | 'cards' from useState (default 'table') – Current display mode.
 - `nameInputRef` / `countInputRef`: Refs for modal inputs (uncontrolled for simplicity).
@@ -129,11 +129,11 @@ Constants:
 
 #### Pagination Logic
 - `itemsPerPage`: Dynamic based on viewMode (10 for table, 9 for cards).
-- `totalPages`: Calculated as `Math.ceil(eventRecords.length / itemsPerPage)`.
+- `totalPages`: Calculated as `Math.ceil(event.savedRecords.length / itemsPerPage)`.
 - `startIndex` / `endIndex`: Slice indices for current page records.
-- `currentRecords`: Sliced array of records for current page.
+- `currentRecords`: Sliced array from event.savedRecords for current page.
 - `goToNextPage()` / `goToPrevPage()`: Navigation handlers with bounds checking.
-- `useEffect`: Resets currentPage when records change or exceed total pages.
+- `useEffect`: Resets currentPage when event.savedRecords change or exceed total pages.
 
 #### Core Functions
 1. **Counter Handlers**:
@@ -162,21 +162,24 @@ Constants:
      if (!countSave) return;
      const id = uuidv4();
      const timestamp = new Date().toISOString();
-     const newRecord: EventRecord = { id, count: liveCount, timestamp, name: eventTitle || undefined };
-     setEventRecords(prev => [...prev, newRecord]);
-     setLiveCount(0);
-     setEventTitle('');
+     const newRecord: SavedRecord = { id, count: event.currentCount, timestamp };
+     setEvent(prev => ({
+       ...prev,
+       savedRecords: [...prev.savedRecords, newRecord],
+       currentCount: 0,
+       updatedAt: new Date().toISOString()
+     }));
    };
    ```
-   - **Logic**: Generates UUID and ISO timestamp. Appends immutably. Clears fields post-save.
-   - **Validation**: Only if count >0 or first record (allows empty saves initially).
-   - **Edge Cases**: Empty name becomes undefined. UUID ensures uniqueness.
+   - **Logic**: Generates UUID and ISO timestamp. Appends to Event.savedRecords immutably. Resets Event.currentCount and updates timestamp.
+   - **Validation**: Only if Event.currentCount >0 or no saved records (allows empty saves initially).
+   - **Edge Cases**: Event name preserved in Event.name. UUID ensures uniqueness.
    - **Why UUID/Date-fns?**: UUID collision-proof; ISO for sorting, date-fns for display.
 
 3. **Edit Modal Management**:
-   - `openEditModal(record)`: Sets editing state and opens modal.
+   - `openEditModal(record)`: Sets editing SavedRecord state and opens modal.
    - `closeEditModal()`: Resets state/refs.
-   - `saveEditedRecord()`: Validates inputs (name ≤100 chars, count 0-MAX valid number), updates record immutably.
+   - `saveEditedRecord()`: Validates inputs (count 0-MAX valid number), updates SavedRecord in Event.savedRecords immutably.
      ```tsx
      // Validation example
      if (newCountStr === '') { alert('Count is required.'); return; }
@@ -186,52 +189,57 @@ Constants:
        return;
      }
      ```
-   - **Logic**: Uses refs for input values (avoids controlled state complexity in modal). useEffect populates refs on open.
-   - **Edge Cases**: Invalid count/name alerts; trims whitespace. Long names rejected.
+   - **Logic**: Uses refs for input values (avoids controlled state complexity in modal). Updates Event.savedRecords array immutably.
+   - **Edge Cases**: Invalid count alerts; trims whitespace. Event name preserved in Event.name.
    - **Accessibility**: Modal uses DaisyUI's `modal-open` class; could add ARIA but basic for now.
 
 4. **Deletion**:
    ```tsx
    const deleteRecord = (id: string) => {
      if (confirm(`Are you sure you want to delete this record? ID: ${id.slice(0, 8)}...`)) {
-       setEventRecords(prev => prev.filter(r => r.id !== id));
+       setEvent(prev => ({
+         ...prev,
+         savedRecords: prev.savedRecords.filter(r => r.id !== id),
+         updatedAt: new Date().toISOString()
+       }));
      }
    };
    ```
-   - **Logic**: Browser confirm with truncated ID for safety. Immutable filter.
-   - **Edge Cases**: No undo; confirms to prevent accidents.
+   - **Logic**: Browser confirm with truncated ID for safety. Immutable filter on Event.savedRecords.
+   - **Edge Cases**: No undo; confirms to prevent accidents. Updates Event.updatedAt timestamp.
 
 #### useEffect
 ```tsx
 useEffect(() => {
   if (isEditModalOpen && editingRecord) {
-    if (nameInputRef.current) nameInputRef.current.value = editingRecord.name || '';
     if (countInputRef.current) countInputRef.current.value = editingRecord.count.toString();
   }
 }, [isEditModalOpen, editingRecord]);
 ```
-- **Purpose**: Populates modal inputs when opening. Runs on deps change.
+- **Purpose**: Populates modal count input when opening edit modal. Runs on deps change.
 - **Why Ref?**: Direct DOM manipulation avoids re-render loops in uncontrolled inputs.
+- **Note**: Event name is now managed at the Event level, not individual SavedRecord level.
 
 #### UI Structure (JSX)
 - **Layout**: Flex container with Header, centered card (counter), records section with view switcher, Footer.
-- **Counter Card**: Stat display (`liveCount.toLocaleString()` for commas), +/- buttons (circles, disabled states), name input (controlled, maxLength=100), save/reset buttons.
+- **Counter Card**: Stat display (`event.currentCount.toLocaleString()` for commas), +/- buttons (circles, disabled states), event name input (controlled, maxLength=100), save/reset buttons.
   - Classes: DaisyUI (`btn btn-soft btn-circle btn-xl`, `stat`, `input-bordered`); Tailwind (`flex`, `w-full`, `mx-auto`).
 - **View Switcher**: Toggle buttons for "Table View" and "Card View" with active state styling.
 - **Records Display**:
-  - **Table View**: Responsive table with columns for Event Name, Count, Date, Actions. Zebra striping, horizontal scroll on mobile.
-  - **Card View**: Responsive grid (`grid-cols-1 sm:2 lg:3`). Each card: Title (truncate name), count display, actions (edit/delete), formatted timestamp.
-  - Empty state: Helpful message shown when no records exist.
-- **Pagination Controls**: Previous/Next buttons with disabled states, page indicator ("Page X of Y"), total record count.
-- **Modal**: DaisyUI modal with form controls, labels, validation alerts.
+  - **Table View**: Responsive table with columns for Event Name, Count, Date, Actions. Zebra striping, horizontal scroll on mobile. Displays Event.savedRecords.
+  - **Card View**: Responsive grid (`grid-cols-1 sm:2 lg:3`). Each card displays SavedRecord from Event.savedRecords with event name reference.
+  - Empty state: Helpful message shown when Event.savedRecords is empty.
+- **Pagination Controls**: Previous/Next buttons with disabled states, page indicator ("Page X of Y"), total count from Event.savedRecords.length.
+- **Modal**: DaisyUI modal with form controls, labels, validation alerts for editing SavedRecord count.
 
 #### Design Decisions
-- **Immutability**: All updates use spread/filter/map to preserve React's reconciliation.
-- **Persistence**: Integrated via hook; auto-saves on every state change.
-- **Responsiveness**: Tailwind breakpoints (sm/md/lg) for mobile/desktop.
+- **Unified Architecture**: Single Event object contains all event data (currentCount, savedRecords, name, timestamps) for better organization.
+- **Immutability**: All updates use spread/filter/map to preserve React's reconciliation and maintain Event object structure.
+- **Persistence**: Complete Event object auto-saved via hook; includes all nested data and metadata.
+- **Responsiveness**: Tailwind breakpoints (sm/md/lg) for mobile/desktop across all view modes.
 - **Error Handling**: Alerts for validation; console in hooks (no crashes).
-- **Unused**: `Event` type – Possibly for future multi-event support.
-- **Performance**: Small state; no virtualization needed for records (assumes <100s).
+- **Type Safety**: Comprehensive Event interface with nested SavedRecord structure for complete type coverage.
+- **Performance**: Efficient Event object updates; no virtualization needed for savedRecords (assumes <100s).
 
 #### Interactions
 - State changes → Re-render UI + localStorage sync.
@@ -240,6 +248,13 @@ useEffect(() => {
 
 ### src/components/Header.tsx (Logo Navbar – 93 lines)
 A top navbar component featuring the app logo ("Recounty") with advanced interaction: Context menu for copying the raw SVG asset. Supports both mouse (right-click) and touch (long-press 500ms) for cross-device usability. Uses portals implicitly via fixed positioning.
+
+Updated to follow frontend development rules:
+- Uses semantic `<header>` element instead of `<div>`
+- Uses semantic `<nav>` element for navigation
+- Uses `cn()` utility for className logic
+- Proper TypeScript interface with optional className prop
+- Improved accessibility with proper ARIA labels
 
 #### Key Imports
 ```tsx
@@ -330,6 +345,12 @@ import EventLogoSvg from '../assets/eventracker.svg?raw';  // Raw string for cli
 
 ### src/components/Footer.tsx (Copyright Notice with Social Links – 25 lines)
 A footer component displaying dynamic copyright year and social media links (X/Twitter and GitHub). Features clean SVG icons with hover effects and proper accessibility attributes.
+
+Updated to follow frontend development rules:
+- Uses semantic `<footer>` and `<nav>` elements
+- Uses `cn()` utility for className logic
+- Proper TypeScript interface with optional className prop
+- Improved hover effects with consistent transition classes
 
 #### Key Code
 ```tsx
@@ -423,41 +444,41 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, React.Disp
 - **Browser Compat**: Assumes `window.localStorage`; fails gracefully in non-browser (e.g., SSR – but SPA only).
 
 #### Usage in App
-- `useLocalStorage<number>('eventLiveCounter', 0)`
-- `useLocalStorage<EventRecord[]>('eventRecords', [])`
-- `useLocalStorage<Event['name']>('eventName', '')`
-- **Interactions**: Every set triggers save; reads on mount/refresh.
+- `useLocalStorage<Event>('event', {...})` - Complete Event object with all data
+- **Interactions**: Event object updates trigger complete state save; reads full Event on mount/refresh.
 
 #### Edge Cases
 - Invalid JSON: Falls to initial.
 - Storage full: Logs error, state unchanged.
 - Key changes: Effect re-runs (unlikely).
 
-### src/types/types.ts (Data Models – 12 lines)
-Defines TypeScript interfaces for type safety across the app. Prevents runtime errors from mismatched data.
+### src/types/types.ts (Data Models – 18 lines)
+Defines TypeScript interfaces for the unified Event architecture. Provides complete type safety for the single source of truth data model.
 
 #### Key Code
 ```tsx
-export interface EventRecord {
+export interface SavedRecord {
   id: string;  // UUID
   count: number;  // ≥0 integer
   timestamp: string;  // ISO string
-  name?: string;  // Optional event name
 }
 
 export interface Event {
-  id: string;
-  name: string;
-  records: EventRecord[];  // Array of records
+  id: string;  // UUID
+  name: string;  // Event name
+  currentCount: number;  // Live counter
+  savedRecords: SavedRecord[];  // Array of saved records
+  createdAt: string;  // ISO timestamp
+  updatedAt: string;  // ISO timestamp
 }
 ```
-- **EventRecord**: Core saved item; `name` optional for unnamed events.
-- **Event**: Aggregates records under a named event (not used in current App; perhaps for future grouping).
+- **SavedRecord**: Individual attendance record with count and timestamp.
+- **Event**: Unified object containing all event data (live counter, saved records, metadata).
 
 #### Interactions
-- Imported in App for state typing.
-- Ensures `map`/`filter` preserve types.
-- **Benefits**: IDE autocompletion, compile-time checks.
+- Imported in App for complete Event object typing.
+- Ensures type safety for Event.currentCount, Event.savedRecords, and Event.name.
+- **Benefits**: Complete type coverage, IDE autocompletion, compile-time checks for nested structures.
 
 ### src/index.css (Global Styles – 4 lines)
 Entry for Tailwind and DaisyUI configuration. Applied to the entire app via main.tsx import.
@@ -487,11 +508,11 @@ Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `classNa
 ## Overall Data Flow and Architecture
 
 ### State Management
-- **Sources**: localStorage → Hook initializer → useState (includes viewMode and currentPage).
-- **Updates**: User action → Setter → Re-render + useEffect save.
-- **Records**: Array grows; edits/deletes mutate immutably.
+- **Sources**: localStorage → Hook initializer → useState with unified Event object.
+- **Updates**: User action → Event object update → Re-render + useEffect save.
+- **Event Object**: Single Event grows with new SavedRecords; maintains complete structure.
 - **View Mode**: Toggle between 'table' and 'cards' with automatic page reset.
-- **Pagination**: Dynamic items per page (10 for table, 9 for cards), bounds checking, auto-adjustment.
+- **Pagination**: Dynamic items per page (10 for table, 9 for cards) from Event.savedRecords, bounds checking, auto-adjustment.
 
 ### Component Hierarchy
 - App (root)
@@ -508,9 +529,9 @@ Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `classNa
 - Pagination: Previous/Next navigation with bounds checking and disabled states.
 
 ### Persistence and Sync
-- Five keys: 'eventLiveCounter', 'eventRecords', 'eventName', 'currentPage', 'viewMode'.
-- JSON: Numbers/strings fine; arrays/objects handled.
-- View mode and pagination state persist across browser sessions.
+- Single key: 'event' containing complete Event object with all data.
+- JSON: Event object with nested SavedRecord arrays handled seamlessly.
+- Complete Event state (currentCount, savedRecords, name, timestamps) persists across browser sessions.
 
 ### Responsiveness and Themes
 - Tailwind: Mobile-first (e.g., `h-screen`, grid cols).
@@ -558,6 +579,11 @@ Empty file. The app relies entirely on Tailwind utilities in JSX (e.g., `classNa
 This verbose documentation provides an in-depth analysis of the codebase, suitable for onboarding or maintenance. It reflects the state as of the last code review. For updates, regenerate after changes.
 
 **Recent Updates (Latest Changes):**
+- ✅ Implemented unified Event interface replacing separate EventRecord/Event structure
+- ✅ Refactored state management to use single Event object with nested SavedRecord array
+- ✅ Updated all CRUD operations to work with Event.currentCount and Event.savedRecords
+- ✅ Enhanced type safety with comprehensive Event interface including timestamps
+- ✅ Simplified persistence to single Event object storage
 - Added dual view modes: Table view (10 items/page) and Card view (9 cards/page)
 - Implemented pagination with Previous/Next controls and page indicators
 - Added view switcher toggle functionality with state persistence
@@ -565,5 +591,14 @@ This verbose documentation provides an in-depth analysis of the codebase, suitab
 - Enhanced responsive design for both table and card layouts
 - Added social media icons (X/Twitter and GitHub) to footer with hover effects
 - Improved footer accessibility with proper ARIA labels and semantic markup
+
+**Component Updates (Frontend Rules Compliance):**
+- ✅ Updated all components to follow frontend development rules from `.kilocode/rules/frontend_development.md`
+- ✅ Replaced generic `<div>` elements with semantic HTML (`<header>`, `<nav>`, `<main>`, `<footer>`, `<section>`, `<article>`, `<aside>`)
+- ✅ Added proper TypeScript interfaces with optional className props to all components
+- ✅ Integrated `cn()` utility for all className logic, replacing hardcoded values and string concatenation
+- ✅ Improved accessibility with proper ARIA labels and semantic markup
+- ✅ Enhanced component reusability with consistent prop patterns
+- ✅ Updated component structure to follow the mandatory component header template pattern
 
 Last Updated: September 22, 2025
